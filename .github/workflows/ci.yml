@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    name: Code format (ESP-IDF tools/format.sh)
+    runs-on: ubuntu-26.04
+    container: espressif/idf:release-v5.5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Format every source file with ESP-IDF tools/format.sh
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          pip install astyle_py==1.0.5
+          git ls-files '*.c' '*.cpp' '*.h' '*.hpp' | xargs format.sh
+      - name: Fail if the formatter changed anything
+        run: git diff --exit-code
+
+  host-tests:
+    name: Host unit tests / ${{ matrix.cxx }} (ASan + UBSan)
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and run the host tests
+        run: |
+          cmake -S test/host -B test/host/build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          cmake --build test/host/build
+          ctest --test-dir test/host/build --output-on-failure
+
+  esp-idf-build:
+    name: ESP-IDF ${{ matrix.idf }} / ${{ matrix.target }}
+    runs-on: ubuntu-26.04
+    container: espressif/idf:${{ matrix.idf }}
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: [release-v5.5, release-v6.0, release-v6.1]
+        target: [esp32s2, esp32s3, esp32p4]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build for ${{ matrix.target }}
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          idf.py set-target ${{ matrix.target }}
+          idf.py build
+
+  profile-build:
+    name: ESP-IDF release-v5.5 / generic-mouse identity profile
+    runs-on: ubuntu-26.04
+    container: espressif/idf:release-v5.5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build with the generic-mouse profile
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;profiles/generic-mouse.defaults" build
+          grep -q 'CONFIG_GHOST_USB_MANUFACTURER "Generic"' build/config/sdkconfig.h
+          grep -q 'CONFIG_GHOST_USB_PRODUCT "USB Optical Mouse"' build/config/sdkconfig.h
+      - name: Build with the vendor feature report
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py fullclean
+          rm -f sdkconfig
+          printf 'CONFIG_GHOST_HID_VENDOR_FEATURE=y\n' > "$RUNNER_TEMP/feature.defaults"
+          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;$RUNNER_TEMP/feature.defaults" build
+          grep -q "CONFIG_GHOST_HID_VENDOR_FEATURE 1" build/config/sdkconfig.h

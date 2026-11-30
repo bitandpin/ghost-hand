@@ -1,0 +1,99 @@
+menu "Ghost Hand"
+
+    menu "USB identity"
+
+        config GHOST_USB_VID
+            hex "USB vendor ID (idVendor)"
+            default 0x303A
+            range 0x0000 0xFFFF
+            help
+                Vendor ID reported in the device descriptor. The default is
+                Espressif's VID, as used by esp_tinyusb for its own default
+                descriptors. Only use a VID you are entitled to use.
+
+        config GHOST_USB_PID
+            hex "USB product ID (idProduct)"
+            default 0x4004
+            range 0x0000 0xFFFF
+            help
+                Product ID reported in the device descriptor. 0x4004 is the
+                PID esp_tinyusb derives for a HID-only device.
+
+        config GHOST_USB_BCD_DEVICE
+            hex "Device release number (bcdDevice)"
+            default 0x0100
+            range 0x0000 0xFFFF
+            help
+                Device release number in BCD, e.g. 0x0100 for 1.00.
+
+        config GHOST_USB_MANUFACTURER
+            string "Manufacturer string"
+            default "Bit & Pin"
+            help
+                At most 31 characters; esp_tinyusb truncates longer strings.
+
+        config GHOST_USB_PRODUCT
+            string "Product string"
+            default "Ghost Hand"
+            help
+                At most 31 characters; esp_tinyusb truncates longer strings.
+
+        config GHOST_USB_SERIAL
+            string "Serial number string"
+            default ""
+            help
+                Leave empty to report no serial number (iSerialNumber = 0).
+                At most 31 characters; esp_tinyusb truncates longer strings.
+
+        config GHOST_HID_VENDOR_FEATURE
+            bool "Add a 7-byte vendor feature report to the HID descriptor"
+            default n
+            help
+                Appends a vendor-defined (usage page 0xFF00, usage 0xA1)
+                7-byte feature report to the mouse report descriptor, as found
+                on some wireless mouse receivers, making it 76 bytes instead
+                of 62. GET_REPORT returns 7 zero bytes and SET_REPORT is
+                ignored. Hosts do not need it; leave it off unless a profile
+                must match such a descriptor exactly.
+
+    endmenu
+
+    config GHOST_BUTTON_GPIO
+        int "Mode button GPIO"
+        default 35 if IDF_TARGET_ESP32P4
+        default 0
+        range 0 46 if IDF_TARGET_ESP32S2
+        range 0 48 if IDF_TARGET_ESP32S3
+        range 0 54
+        help
+            Active-low push button used to cycle modes (internal pull-up).
+            Defaults to the devkit BOOT button: GPIO0 on ESP32-S2/S3 boards,
+            GPIO35 on ESP32-P4 boards.
+
+    config GHOST_LED_GPIO
+        int "WS2812 RGB LED GPIO"
+        default 18 if IDF_TARGET_ESP32S2
+        default 48 if IDF_TARGET_ESP32S3
+        default -1
+        range -1 46 if IDF_TARGET_ESP32S2
+        range -1 48 if IDF_TARGET_ESP32S3
+        range -1 54
+        help
+            GPIO wired to the on-board addressable RGB LED, or -1 for none.
+            ESP32-S2 devkits use GPIO18. ESP32-S3-DevKitC-1 v1.0 and
+            ESP32-S3-DevKitM-1 use GPIO48, ESP32-S3-DevKitC-1 v1.1 uses GPIO38.
+            Espressif's ESP32-P4 boards have no addressable LED.
+
+    config GHOST_LED_GPIO_ALT
+        int "Secondary WS2812 RGB LED GPIO"
+        default 38 if IDF_TARGET_ESP32S3
+        default -1
+        range -1 46 if IDF_TARGET_ESP32S2
+        range -1 48 if IDF_TARGET_ESP32S3
+        range -1 54
+        help
+            Second pin driven with the same colour, so one ESP32-S3 build
+            lights the LED on both DevKitC-1 revisions (GPIO48 and GPIO38).
+            Set to -1, or equal to GHOST_LED_GPIO, to drive a single pin.
+
+endmenu
