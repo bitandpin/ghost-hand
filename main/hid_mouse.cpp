@@ -30,6 +30,11 @@ bool hid_mouse_suspended()
     return tud_suspended();
 }
 
+bool hid_mouse_wake_host()
+{
+    return tud_remote_wakeup();
+}
+
 static bool send_report(int dx, int dy, int wheel)
 {
     uint8_t report[REPORT_LEN];

@@ -84,6 +84,9 @@ jobs:
           . "$IDF_PATH/export.sh"
           idf.py fullclean
           rm -f sdkconfig
-          printf 'CONFIG_GHOST_HID_VENDOR_FEATURE=y\n' > "$RUNNER_TEMP/feature.defaults"
+          printf 'CONFIG_GHOST_HID_VENDOR_FEATURE=y\nCONFIG_GHOST_USB_EP0_SIZE_8=y\nCONFIG_GHOST_USB_REMOTE_WAKEUP=y\nCONFIG_GHOST_WAKE_HOST=y\n' > "$RUNNER_TEMP/feature.defaults"
           idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;$RUNNER_TEMP/feature.defaults" build
           grep -q "CONFIG_GHOST_HID_VENDOR_FEATURE 1" build/config/sdkconfig.h
+          grep -q "CONFIG_GHOST_USB_EP0_SIZE 8" build/config/sdkconfig.h
+          grep -q "CONFIG_GHOST_USB_REMOTE_WAKEUP 1" build/config/sdkconfig.h
+          grep -q "CONFIG_GHOST_WAKE_HOST 1" build/config/sdkconfig.h

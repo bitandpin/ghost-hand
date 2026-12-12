@@ -56,6 +56,54 @@ menu "Ghost Hand"
                 ignored. Hosts do not need it; leave it off unless a profile
                 must match such a descriptor exactly.
 
+        choice GHOST_USB_EP0_SIZE_CHOICE
+            prompt "Endpoint 0 packet size (bMaxPacketSize0)"
+            default GHOST_USB_EP0_SIZE_64
+            depends on !IDF_TARGET_ESP32P4
+            help
+                Packet size of the control endpoint, reported in the device
+                descriptor. 64 is the usual value; many simple mice report 8.
+                ESP32-P4 runs at High-Speed, where only 64 is allowed.
+
+            config GHOST_USB_EP0_SIZE_8
+                bool "8"
+            config GHOST_USB_EP0_SIZE_16
+                bool "16"
+            config GHOST_USB_EP0_SIZE_32
+                bool "32"
+            config GHOST_USB_EP0_SIZE_64
+                bool "64"
+        endchoice
+
+        config GHOST_USB_EP0_SIZE
+            int
+            default 8 if GHOST_USB_EP0_SIZE_8
+            default 16 if GHOST_USB_EP0_SIZE_16
+            default 32 if GHOST_USB_EP0_SIZE_32
+            default 64
+
+        config GHOST_USB_REMOTE_WAKEUP
+            bool "Report remote wakeup support"
+            default n
+            help
+                Sets the remote wakeup bit in the configuration descriptor
+                (bmAttributes 0xA0 instead of 0x80), as most mice do. The
+                On its own this only changes what the descriptor says; see
+                "Wake a sleeping host" for the behaviour.
+
+        config GHOST_WAKE_HOST
+            bool "Wake a sleeping host"
+            default n
+            depends on GHOST_USB_REMOTE_WAKEUP
+            help
+                When the host suspends the bus while a motion mode is active,
+                signal remote wakeup after five seconds and again every five
+                seconds until the host resumes. Whether that wakes the host
+                is the host's own policy for mice, as with a real mouse; the
+                signal is not sent where the host does not allow it. Where it
+                does, the computer cannot stay asleep unless the mode is OFF
+                or the board is unplugged.
+
     endmenu
 
     config GHOST_BUTTON_GPIO

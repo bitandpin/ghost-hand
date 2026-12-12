@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
 
 #include "common.hpp"
 #include "gesture.hpp"
@@ -20,6 +21,7 @@ static constexpr int TICK_MS = 10;
 static constexpr int IDLE_MIN_MS = 30000;
 static constexpr int IDLE_MAX_MS = 90000;
 static constexpr int MODE_SWITCH_DELAY_MS = 500;
+[[maybe_unused]] static constexpr int WAKE_HOST_INTERVAL_MS = 5000;
 
 static constexpr int RANDOM_BURST_MIN = 3;
 static constexpr int RANDOM_BURST_MAX = 5;
@@ -132,6 +134,8 @@ void mouse_task(void *)
 {
     mouse_state_t s = {};
     s.mode = mode_get();
+    [[maybe_unused]] int suspended_ms = 0;
+    [[maybe_unused]] bool woke_host = false;
 
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(TICK_MS));
@@ -143,7 +147,25 @@ void mouse_task(void *)
             continue;
         }
         if (hid_mouse_suspended()) {
+#if CONFIG_GHOST_WAKE_HOST
+            suspended_ms += TICK_MS;
+            if (suspended_ms >= WAKE_HOST_INTERVAL_MS) {
+                suspended_ms = 0;
+                if (mode_get() != motion_mode_t::OFF && hid_mouse_wake_host()) {
+                    ESP_LOGI(LOG_TAG, "Host is suspended, sent remote wakeup");
+                    woke_host = true;
+                }
+            }
+#endif
             continue;
+        }
+        suspended_ms = 0;
+        // A host woken by the device needs input soon, or it may go back to sleep.
+        if (woke_host) {
+            woke_host = false;
+            if (!s.drawing && s.idle_left_ms > MODE_SWITCH_DELAY_MS) {
+                s.idle_left_ms = MODE_SWITCH_DELAY_MS;
+            }
         }
         mouse_step(s);
     }

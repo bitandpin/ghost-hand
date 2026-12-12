@@ -308,6 +308,26 @@ identity* (`GHOST_USB_VID`, `GHOST_USB_PID`, `GHOST_USB_BCD_DEVICE`,
 limited to 31 characters, and an empty serial string means no serial number.
 Only use a VID/PID you are entitled to use.
 
+Two more values in the same menu exist for profiles that copy a real mouse:
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `GHOST_USB_EP0_SIZE_8` / `_16` / `_32` / `_64` | 64 | Control endpoint packet size (`bMaxPacketSize0`). Many simple mice report 8. Always 64 on ESP32-P4. |
+| `GHOST_USB_REMOTE_WAKEUP` | off | Sets the remote wakeup bit in the configuration descriptor (`bmAttributes` `0xA0`), as most mice do. On its own it changes only the descriptor. |
+| `GHOST_WAKE_HOST` | off | Wakes a sleeping host; needs `GHOST_USB_REMOTE_WAKEUP`. See below. |
+
+With `GHOST_WAKE_HOST` on, the board signals remote wakeup five seconds after
+the host suspends the bus, and again every five seconds until it resumes, then
+starts a gesture straight away. It does this only while a motion mode is
+active (not in OFF).
+
+Whether the wakeup takes effect is the host's decision, exactly as for a real
+mouse, and nothing needs to be changed there: the board follows the host's own
+policy. Windows lets a mouse wake the computer by default, so there the board
+does; Linux does not by default, so there it stays asleep. Where the host
+allows it, a computer cannot stay asleep while the board is plugged in and
+active, so the option is off by default and no profile turns it on.
+
 The rest of the device is fixed:
 
 | Field | Value |
@@ -357,13 +377,34 @@ The profile stays in effect for later builds of that build directory. To go
 back to the default identity, run `idf.py fullclean`, delete `sdkconfig` and
 build without `-D SDKCONFIG_DEFAULTS`.
 
-To make a profile of your own, read a device's identity on Linux and copy the
-values into a new `.defaults` file:
+To make a profile of your own, plug the mouse into a Linux machine and let
+`tools/make-profile.sh` read it. It is a plain shell script that needs nothing
+installed and no root:
 
 ```
-lsusb
-lsusb -v -d VID:PID | grep -E 'bcdDevice|iManufacturer|iProduct|iSerial'
+# List the connected mice
+tools/make-profile.sh
+
+# Write a profile for one of them
+tools/make-profile.sh VID:PID -o profiles/my-mouse.defaults
 ```
+
+When two connected devices share a VID:PID, give the port name from the list
+(for example `1-3.2`) in place of VID:PID.
+
+The script copies the vendor and product IDs, the release number and the three
+strings, and sets the vendor feature report, the endpoint 0 packet size and
+the remote wakeup bit to match the device. It then
+compares the device with what the firmware presents and lists the differences
+it finds: the HID report descriptor, the HID version and country code, the
+number of interfaces and configurations, the endpoint's address, size and
+polling interval, the bus speed, the endpoint 0 packet size, the power
+attributes, and strings the firmware cannot carry (longer than 31 bytes or not
+plain ASCII).
+
+Two limits: the report descriptor is read as the kernel presents it, so the
+script warns when a driver has rewritten it; and an ESP32-P4 board runs at
+High-Speed, which no Full-Speed mouse matches.
 
 To keep a profile out of git without touching the shared `.gitignore`, list it
 in `.git/info/exclude`.
@@ -374,7 +415,8 @@ layout.
 
 **Known limit:** many wired mice are Low-Speed devices (1.5 Mbps). The ESP32
 USB controllers cannot do Low-Speed, so the board always runs at Full-Speed,
-12 Mbps (High-Speed, 480 Mbps, on ESP32-P4), with `bMaxPacketSize0 = 64`.
+12 Mbps (High-Speed, 480 Mbps, on ESP32-P4). The descriptors can match such a
+mouse byte for byte, but the host still sees a different bus speed.
 
 ## Motion model
 
@@ -402,7 +444,8 @@ pattern.
 - **No drift**: the firmware tracks how much movement the host has actually
   accepted. A report the host has not collected yet is carried over to the
   next tick instead of being dropped, and nothing new starts until the net
-  movement is back at zero. While the host is suspended, gestures pause.
+  movement is back at zero. While the host is suspended, gestures pause
+  (and, with `GHOST_WAKE_HOST`, the board asks the host to wake).
 
 Zero net movement is exact in the mouse's own counts. On screen the cursor
 lands on its starting pixel when the host's pointer acceleration is off and
@@ -470,8 +513,8 @@ dependencies were changed on purpose.
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `master` and
 every pull request. It checks the format with ESP-IDF's `format.sh`, runs the
 host unit tests with GCC and Clang, builds every chip on ESP-IDF 5.5, 6.0 and
-6.1, and builds the generic-mouse profile and the vendor feature report
-option.
+6.1, and builds the generic-mouse profile and the optional identity settings
+(vendor feature report, endpoint 0 size, remote wakeup, wake the host).
 
 ## Credits
 

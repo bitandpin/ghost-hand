@@ -25,6 +25,14 @@ static constexpr bool HAS_VENDOR_FEATURE = true;
 static constexpr bool HAS_VENDOR_FEATURE = false;
 #endif
 static constexpr uint16_t VENDOR_FEATURE_LEN = 7;
+#if CONFIG_GHOST_USB_REMOTE_WAKEUP
+static constexpr uint8_t CONFIG_ATTRIBUTES = TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP;
+#else
+static constexpr uint8_t CONFIG_ATTRIBUTES = 0;
+#endif
+
+static_assert(CFG_TUD_ENDPOINT0_SIZE == CONFIG_GHOST_USB_EP0_SIZE,
+              "the USB stack was not built with the configured endpoint 0 size");
 
 static const tusb_desc_device_t s_device_descriptor = {
     .bLength = sizeof(tusb_desc_device_t),
@@ -89,7 +97,7 @@ static_assert(sizeof(s_hid_report_descriptor) == (HAS_VENDOR_FEATURE ? 76 : 62),
               "report descriptor size changed: check hid_report.hpp and the feature report");
 
 #define MOUSE_CONFIG_DESCRIPTOR(ep_interval)                                                      \
-    TUD_CONFIG_DESCRIPTOR(1, 1, 0, CONFIG_TOTAL_LEN, 0, 100),                                     \
+    TUD_CONFIG_DESCRIPTOR(1, 1, 0, CONFIG_TOTAL_LEN, CONFIG_ATTRIBUTES, 100),                                     \
     9, TUSB_DESC_INTERFACE, 0, 0, 1, TUSB_CLASS_HID, HID_SUBCLASS_BOOT, HID_ITF_PROTOCOL_MOUSE, 0, \
     9, HID_DESC_TYPE_HID, U16_TO_U8S_LE(HID_BCD), 0, 1,                                           \
     HID_DESC_TYPE_REPORT, U16_TO_U8S_LE(sizeof(s_hid_report_descriptor)),                         \
